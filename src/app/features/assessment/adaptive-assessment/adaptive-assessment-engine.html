@@ -1,0 +1,232 @@
+<div class="adaptive-assessment-engine">
+  <!-- Loading State -->
+  <div *ngIf="loading" class="loading-container flex justify-center items-center p-10">
+    <div class="text-center">
+      <div class="spinner-border text-primary mb-4" role="status">
+        <span class="sr-only">Loading...</span>
+      </div>
+      <p>Loading assessment...</p>
+    </div>
+  </div>
+
+  <!-- Error State -->
+  <div *ngIf="error" class="error-container bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative">
+    <strong class="font-bold">Error!</strong>
+    <span class="block sm:inline">{{ error }}</span>
+    <button 
+      (click)="initAssessment()" 
+      class="mt-3 bg-red-700 hover:bg-red-800 text-white font-bold py-2 px-4 rounded">
+      Try Again
+    </button>
+  </div>
+
+  <!-- Assessment in Progress -->
+  <div *ngIf="!loading && !error && !showResults" class="assessment-container">
+    <div class="assessment-header flex justify-between items-center mb-4 p-3 bg-gray-100 rounded-md">
+      <div class="assessment-progress">
+        <span class="font-semibold">Question {{ session.questionsAnswered + 1 }}</span>
+        <span *ngIf="config.terminationCriteria.includes('fixed-length')">
+           of maximum {{ config.maxQuestions }}
+        </span>
+      </div>
+      
+      <div class="assessment-timer font-mono text-lg">
+        {{ formattedTime }}
+      </div>
+      
+      <div class="assessment-ability flex items-center">
+        <span class="mr-2">Ability Estimate:</span>
+        <div class="w-32 bg-gray-200 rounded-full h-2.5">
+          <div 
+            class="bg-blue-600 h-2.5 rounded-full" 
+            [style.width]="'calc(' + (((currentAbility + 3) / 6) * 100) + '%)'"></div>
+        </div>
+        <span class="ml-2">{{ currentAbility.toFixed(2) }}</span>
+      </div>
+      
+      <div class="assessment-confidence flex items-center">
+        <span class="mr-2">Confidence:</span>
+        <div class="w-32 bg-gray-200 rounded-full h-2.5">
+          <div 
+            class="bg-green-600 h-2.5 rounded-full" 
+            [style.width]="(abilityConfidence * 100) + '%'"></div>
+        </div>
+        <span class="ml-2">{{ (abilityConfidence * 100).toFixed(0) }}%</span>
+      </div>
+    </div>
+    
+    <div *ngIf="currentQuestion" class="question-container">
+      <div class="question-difficulty mb-2">
+        <span class="text-sm text-gray-500">Difficulty: </span>
+        <span class="flex inline-flex">
+          <ng-container *ngFor="let star of [1, 2, 3, 4, 5, 6]">
+            <svg
+              class="w-4 h-4"
+              [ngClass]="{
+                'text-primary-500': star <= currentQuestion.difficultyLevel,
+                'text-gray-300': star > currentQuestion.difficultyLevel
+              }"
+              fill="currentColor"
+              viewBox="0 0 20 20"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.286 3.975a1 1 0 00.95.69h4.178c.969 0 1.371 1.24.588 1.81l-3.38 2.455a1 1 0 00-.364 1.118l1.286 3.974c.3.921-.755 1.688-1.54 1.118l-3.38-2.455a1 1 0 00-1.175 0l-3.38 2.455c-.784.57-1.838-.197-1.539-1.118l1.285-3.974a1 1 0 00-.364-1.118L2.047 9.402c-.783-.57-.38-1.81.588-1.81h4.178a1 1 0 00.95-.69l1.286-3.975z" />
+            </svg>
+          </ng-container>
+        </span>
+        <span class="ml-2 text-sm text-gray-500">
+          ({{ getMarksForDifficulty(currentQuestion.difficultyLevel) }} points)
+        </span>
+      </div>
+      
+      <div class="question-text mb-4">
+        <h3 class="text-xl font-bold mb-2">{{ currentQuestion.text }}</h3>
+      </div>
+      
+      <div *ngIf="currentQuestion.options?.length" class="question-options space-y-3">
+        <div 
+          *ngFor="let option of currentQuestion.options"
+          (click)="currentAnswer = option.optionId"
+          class="option p-3 border rounded-md cursor-pointer transition-colors"
+          [ngClass]="{'bg-primary-50 border-primary-500': currentAnswer === option.optionId}"
+        >
+          <label class="flex items-start cursor-pointer">
+            <input
+              type="radio"
+              [value]="option.optionId"
+              [(ngModel)]="currentAnswer"
+              class="mt-1 mr-3"
+            />
+            <div>{{ option.text }}</div>
+          </label>
+        </div>
+      </div>
+      
+      <div class="question-actions mt-6 flex justify-between">
+        <button 
+          (click)="submitAnswer(false)"
+          class="btn-secondary">
+          Skip
+        </button>
+        
+        <button 
+          (click)="submitAnswer(currentQuestion.options?.find(o => o.optionId === currentAnswer)?.isCorrect || false)"
+          [disabled]="currentAnswer === null"
+          class="btn-primary"
+          [ngClass]="{'opacity-50 cursor-not-allowed': currentAnswer === null}">
+          Submit Answer
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Results Screen -->
+  <div *ngIf="showResults" class="results-container">
+    <div class="results-header text-center mb-6">
+      <h2 class="text-2xl font-bold mb-2">Assessment Complete</h2>
+      <p>Your adaptive assessment results are ready.</p>
+    </div>
+    
+    <div class="results-summary grid grid-cols-2 gap-4 mb-6">
+      <div class="p-4 bg-gray-100 rounded-md">
+        <h3 class="text-lg font-semibold mb-2">Final Score</h3>
+        <div class="text-4xl font-bold text-primary-600">{{ session.score }}%</div>
+      </div>
+      
+      <div class="p-4 bg-gray-100 rounded-md">
+        <h3 class="text-lg font-semibold mb-2">Ability Estimate</h3>
+        <div class="text-4xl font-bold text-primary-600">{{ currentAbility.toFixed(2) }}</div>
+        <div class="text-sm text-gray-500">
+          Confidence: {{ (abilityConfidence * 100).toFixed(0) }}%
+        </div>
+      </div>
+    </div>
+    
+    <div class="results-details p-4 bg-white rounded-md border mb-6">
+      <h3 class="text-lg font-semibold mb-2">Assessment Details</h3>
+      <div class="grid grid-cols-2 gap-4">
+        <div>
+          <div class="text-gray-500 mb-1">Questions Answered</div>
+          <div class="font-semibold">{{ session.questionsAnswered }}</div>
+        </div>
+        
+        <div>
+          <div class="text-gray-500 mb-1">Time Taken</div>
+          <div class="font-semibold">{{ formattedTime }}</div>
+        </div>
+        
+        <div>
+          <div class="text-gray-500 mb-1">Started</div>
+          <div class="font-semibold">{{ session.startTime | date:'medium' }}</div>
+        </div>
+        
+        <div>
+          <div class="text-gray-500 mb-1">Completed</div>
+          <div class="font-semibold">{{ session.endTime | date:'medium' }}</div>
+        </div>
+      </div>
+    </div>
+    
+    <div class="results-responses p-4 bg-white rounded-md border mb-6">
+      <h3 class="text-lg font-semibold mb-2">Response Summary</h3>
+      <table class="min-w-full">
+        <thead>
+          <tr>
+            <th class="px-4 py-2 text-left">#</th>
+            <th class="px-4 py-2 text-left">Difficulty</th>
+            <th class="px-4 py-2 text-left">Result</th>
+            <th class="px-4 py-2 text-left">Ability After</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let response of responses; let i = index" [ngClass]="{'bg-gray-50': i % 2 === 0}">
+            <td class="px-4 py-2">{{ i + 1 }}</td>
+            <td class="px-4 py-2">
+              <div class="flex">
+                <ng-container *ngFor="let star of [1, 2, 3, 4, 5, 6]">
+                  <svg
+                    class="w-4 h-4"
+                    [ngClass]="{
+                      'text-primary-500': star <= response.difficultyLevel,
+                      'text-gray-300': star > response.difficultyLevel
+                    }"
+                    fill="currentColor"
+                    viewBox="0 0 20 20"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.286 3.975a1 1 0 00.95.69h4.178c.969 0 1.371 1.24.588 1.81l-3.38 2.455a1 1 0 00-.364 1.118l1.286 3.974c.3.921-.755 1.688-1.54 1.118l-3.38-2.455a1 1 0 00-1.175 0l-3.38 2.455c-.784.57-1.838-.197-1.539-1.118l1.285-3.974a1 1 0 00-.364-1.118L2.047 9.402c-.783-.57-.38-1.81.588-1.81h4.178a1 1 0 00.95-.69l1.286-3.975z" />
+                  </svg>
+                </ng-container>
+              </div>
+            </td>
+            <td class="px-4 py-2">
+              <span 
+                [ngClass]="{
+                  'text-green-600': response.isCorrect,
+                  'text-red-600': !response.isCorrect
+                }"
+              >
+                {{ response.isCorrect ? 'Correct' : 'Incorrect' }}
+              </span>
+            </td>
+            <td class="px-4 py-2">{{ response.abilityEstimateAfter.toFixed(2) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    
+    <div class="results-actions flex justify-center">
+      <button 
+        (click)="restartAssessment()"
+        class="btn-primary mr-4">
+        Take Again
+      </button>
+      
+      <button 
+        (click)="assessmentCompleted.emit(session)"
+        class="btn-secondary">
+        Done
+      </button>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,231 @@
+<form [formGroup]="contentBuilderForm" (ngSubmit)="saveAdaptiveAssessments()" class="space-y-6">
+
+  <div class="grid gap-4">
+    <div>
+      <label class="form-label">Select Question Bank:</label>
+      <select formControlName="questionBankId" (change)="onQuestionBankChange($event)"
+              class="form-select w-auto min-w-xs">
+        <option value="">Select Question Bank</option>
+        <option *ngFor="let qb of questionBanks" [value]="qb.questionBankId">
+          {{ qb.title }}
+        </option>
+      </select>
+      <input type="hidden" formControlName="assessmentId" />
+    </div>
+
+    <!-- Adaptive Assessment Configuration Card -->
+    <div class="card p-4">
+      <h3 class="text-lg font-semibold mb-4">Adaptive Assessment Configuration</h3>
+      
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Min/Max Questions -->
+        <div>
+          <label class="form-label">Minimum Questions</label>
+          <input 
+            type="number" 
+            formControlName="minQuestions"
+            min="1" 
+            max="100"
+            (change)="validateMinMax()"
+            class="form-input mt-1 block w-full rounded-md border-gray-300" />
+          <div *ngIf="contentBuilderForm.get('minQuestions')?.errors?.['required'] && submitted" 
+               class="text-red-600 text-sm mt-1">
+            Minimum questions is required.
+          </div>
+          <div *ngIf="contentBuilderForm.get('minQuestions')?.errors?.['minMaxError']" 
+               class="text-red-600 text-sm mt-1">
+            Minimum questions must be less than maximum questions.
+          </div>
+        </div>
+        
+        <div>
+          <label class="form-label">Maximum Questions</label>
+          <input 
+            type="number" 
+            formControlName="maxQuestions"
+            min="5" 
+            max="100"
+            (change)="validateMinMax()"
+            class="form-input mt-1 block w-full rounded-md border-gray-300" />
+          <div *ngIf="contentBuilderForm.get('maxQuestions')?.errors?.['required'] && submitted" 
+               class="text-red-600 text-sm mt-1">
+            Maximum questions is required.
+          </div>
+        </div>
+        
+        <!-- Confidence/Time Limit -->
+        <div>
+          <label class="form-label">Confidence Threshold</label>
+          <input 
+            type="number" 
+            formControlName="confidenceThreshold"
+            min="0.5" 
+            max="0.99" 
+            step="0.01"
+            class="form-input mt-1 block w-full rounded-md border-gray-300" />
+          <div class="text-gray-500 text-sm mt-1">
+            Higher values (closer to 0.99) produce more accurate ability estimates.
+          </div>
+        </div>
+        
+        <div>
+          <label class="form-label">Time Limit (minutes)</label>
+          <input 
+            type="number" 
+            formControlName="timeLimit"
+            min="5" 
+            max="180"
+            class="form-input mt-1 block w-full rounded-md border-gray-300" />
+        </div>
+      </div>
+      
+      <!-- Item Selection Strategy -->
+      <div class="mt-4">
+        <label class="form-label">Question Selection Strategy</label>
+        <select 
+          formControlName="selectionStrategy" 
+          class="form-select mt-1 block w-full rounded-md border-gray-300">
+          <option [value]="itemSelectionStrategies.FISHER_INFORMATION">
+            Fisher Information (Maximum Precision)
+          </option>
+          <option [value]="itemSelectionStrategies.BAYESIAN">
+            Bayesian (Weighted Posterior)
+          </option>
+          <option [value]="itemSelectionStrategies.RULE_BASED">
+            Rule-Based (Difficulty Matching)
+          </option>
+        </select>
+        <div class="text-gray-500 text-sm mt-1">
+          Fisher Information provides the most efficient ability estimation and is recommended for most scenarios.
+        </div>
+      </div>
+      
+      <!-- Termination Criteria -->
+      <div class="mt-4">
+        <label class="form-label">When to End the Test</label>
+        <div class="flex flex-col space-y-2 mt-1">
+          <label class="inline-flex items-center">
+            <input 
+              type="checkbox" 
+              [formControl]="terminationCriteriaFormArray.controls[0]"
+              (change)="validateTerminationCriteria()"
+              class="form-checkbox" />
+            <span class="ml-2">When confidence threshold is reached</span>
+          </label>
+          <label class="inline-flex items-center">
+            <input 
+              type="checkbox" 
+              [formControl]="terminationCriteriaFormArray.controls[1]"
+              (change)="validateTerminationCriteria()"
+              class="form-checkbox" />
+            <span class="ml-2">When maximum questions limit is reached</span>
+          </label>
+          <label class="inline-flex items-center">
+            <input 
+              type="checkbox" 
+              [formControl]="terminationCriteriaFormArray.controls[2]"
+              (change)="validateTerminationCriteria()"
+              class="form-checkbox" />
+            <span class="ml-2">When time limit is reached</span>
+          </label>
+        </div>
+        <div *ngIf="terminationCriteriaFormArray.errors?.['noCriteriaSelected'] && submitted" 
+             class="text-red-600 text-sm mt-1">
+          At least one termination criterion must be selected.
+        </div>
+      </div>
+    </div>
+
+    <!-- Difficulty Levels Card -->
+    <div class="card p-4">
+      <h3 class="text-lg font-semibold mb-4">Difficulty Levels and Scoring</h3>
+      
+      <div formArrayName="adaptiveAssessments" class="grid gap-4">
+        <div 
+          *ngFor="let assessment of adaptiveAssessments.controls; let i = index" [formGroupName]="i"
+          class="flex items-center gap-4 p-3 border rounded-md">
+
+          <!-- Difficulty Level Stars -->
+          <div>
+            <label class="form-label">Difficulty Level</label>
+            <div class="flex items-center space-x-1">
+              <ng-container *ngFor="let star of starsArray; let s = index">
+                <svg
+                  class="w-5 h-5"
+                  [ngClass]="{
+                    'text-primary-500': s < assessment.value.difficultyLevel,
+                    'text-gray-300': s >= assessment.value.difficultyLevel
+                  }"
+                  fill="currentColor"
+                  viewBox="0 0 20 20"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.286 3.975a1 1 0 00.95.69h4.178c.969 0 1.371 1.24.588 1.81l-3.38 2.455a1 1 0 00-.364 1.118l1.286 3.974c.3.921-.755 1.688-1.54 1.118l-3.38-2.455a1 1 0 00-1.175 0l-3.38 2.455c-.784.57-1.838-.197-1.539-1.118l1.285-3.974a1 1 0 00-.364-1.118L2.047 9.402c-.783-.57-.38-1.81.588-1.81h4.178a1 1 0 00.95-.69l1.286-3.975z" />
+                </svg>
+              </ng-container>
+            </div>
+          </div>
+
+          <!-- Enable this difficulty level -->
+          <div>
+            <label class="form-label">Enable</label>
+            <div class="flex items-center h-8 mt-1">
+              <input type="checkbox" formControlName="isSelected" class="form-checkbox" />
+            </div>
+          </div>
+          
+          <!-- Correct Answer Points -->
+          <div>
+            <label class="form-label">Correct Answer Points</label>
+            <input 
+              type="number" 
+              formControlName="correctAnswerMarks"
+              class="form-input mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:ring-primary-500 focus:border-primary-500" />
+            <div 
+              *ngIf="submitted && assessment.get('correctAnswerMarks')?.invalid"
+              class="text-red-600 text-sm mt-1">
+              Correct Answer Points is required.
+            </div>
+          </div>
+          
+          <!-- Incorrect Answer Points -->
+          <div>
+            <label class="form-label">Incorrect Answer Points</label>
+            <input 
+              type="number" 
+              formControlName="incorrectAnswerMarks"
+              class="form-input mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:ring-primary-500 focus:border-primary-500" />
+          </div>
+        </div>
+      </div>
+      
+      <div *ngIf="adaptiveAssessments.length === 0" class="mt-4 text-center text-gray-500">
+        Please select a question bank to configure difficulty levels.
+      </div>
+    </div>
+
+    <!-- Submit Button and Messages -->
+    <div class="flex items-center justify-between mt-4">
+      <div>
+        @if(successMessage) {
+          <p class="text-green-600 text-sm">
+            {{ successMessage }}
+          </p>
+        }
+        @if(errorMessage) {
+          <p class="text-red-600 text-sm">
+            {{ errorMessage }}
+          </p>
+        }
+      </div>
+      <div>
+        <button 
+          type="submit"
+          class="btn-primary">
+          Save Configuration
+        </button>
+      </div>
+    </div>
+  </div>
+
+</form>
